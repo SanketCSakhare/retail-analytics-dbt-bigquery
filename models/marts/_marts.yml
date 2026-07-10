@@ -1,0 +1,40 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: "One row per order, enriched with customer, store, and item-count details. Grain: order_id."
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "round(order_total, 2) = round(order_subtotal + order_tax_paid, 2)"
+    columns:
+      - name: order_id
+        description: "Primary key for an order."
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: "Foreign key to the customer who placed the order."
+        data_tests:
+          - not_null
+      - name: store_id
+        description: "Foreign key to the store the order was placed at."
+        data_tests:
+          - not_null
+      - name: item_count
+        description: "Number of line items on the order."
+        data_tests:
+          - not_null
+
+  - name: mart_store_performance
+    description: "One row per store, summarizing order volume, revenue, unique customers, and repeat-vs-first-time order mix. Grain: store_id."
+    columns:
+      - name: store_id
+        description: "Primary key for a store."
+        data_tests:
+          - unique
+          - not_null
+      - name: total_orders
+        description: "Count of distinct orders placed at this store."
+        data_tests:
+          - not_null
