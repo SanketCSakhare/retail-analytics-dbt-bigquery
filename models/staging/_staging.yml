@@ -1,0 +1,64 @@
+version: 2
+
+models:
+  - name: stg_jaffle_shop__customers
+    description: "One row per customer."
+    columns:
+      - name: customer_id
+        description: "Primary key for a customer."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_jaffle_shop__items
+    description: "One row per line item within an order."
+    columns:
+      - name: item_id
+        description: "Primary key for an order item."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_jaffle_shop__orders
+    description: "One row per order."
+    columns:
+      - name: order_id
+        description: "Primary key for an order."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_jaffle_shop__products
+    description: "One row per product."
+    columns:
+      - name: sku
+        description: "Primary key for a product."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_jaffle_shop__stores
+    description: "One row per store."
+    columns:
+      - name: store_id
+        description: "Primary key for a store."
+        data_tests:
+          - unique
+          - not_null
+
+  - name: stg_jaffle_shop__supplies
+    description: >
+      One row per (supply, product) usage. A single physical supply item
+      (e.g. cutlery, packaging) is reused across multiple products, so
+      supply_id alone repeats; supply_uuid is a surrogate key over
+      (supply_id, sku) that is actually unique at this table's grain.
+    columns:
+      - name: supply_uuid
+        description: "Surrogate key: hash of (supply_id, sku). The real primary key at this table's grain, since a supply_id alone can map to multiple products."
+        data_tests:
+          - unique
+          - not_null
+      - name: supply_id
+        description: "Foreign key to the supply item. Not unique on its own — the same supply can be used by multiple products."
+        data_tests:
+          - not_null
