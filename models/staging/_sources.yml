@@ -1,0 +1,125 @@
+version: 2
+
+sources:
+  - name: jaffle_shop
+    schema: university_workshop_raw
+    description: "Raw data from the Jaffle Shop point-of-sale system, seeded into BigQuery for this workshop."
+    tables:
+      - name: raw_customers
+        description: "One row per customer who has placed at least one order."
+        columns:
+          - name: id
+            data_type: string
+            description: "Primary key for a customer."
+            data_tests:
+              - unique
+              - not_null
+          - name: name
+            data_type: string
+            description: "Customer's full name."
+
+      - name: raw_items
+        description: "One row per line item within an order (a single product purchased as part of an order)."
+        columns:
+          - name: id
+            data_type: string
+            description: "Primary key for an order item."
+            data_tests:
+              - unique
+              - not_null
+          - name: order_id
+            data_type: string
+            description: "Foreign key to the order this item belongs to."
+          - name: sku
+            data_type: string
+            description: "Foreign key to the product (sku) purchased."
+
+      - name: raw_orders
+        description: "One row per order placed by a customer at a store."
+        columns:
+          - name: id
+            data_type: string
+            description: "Primary key for an order."
+            data_tests:
+              - unique
+              - not_null
+          - name: customer
+            data_type: string
+            description: "Foreign key to the customer who placed the order."
+          - name: ordered_at
+            data_type: datetime
+            description: "Timestamp the order was placed."
+          - name: store_id
+            data_type: string
+            description: "Foreign key to the store the order was placed at."
+          - name: subtotal
+            data_type: int64
+            description: "Order subtotal before tax, in cents."
+          - name: tax_paid
+            data_type: int64
+            description: "Tax paid on the order, in cents."
+          - name: order_total
+            data_type: int64
+            description: "Total order amount including tax, in cents."
+
+      - name: raw_products
+        description: "One row per product available for sale, keyed by sku."
+        columns:
+          - name: sku
+            data_type: string
+            description: "Primary key for a product."
+            data_tests:
+              - unique
+              - not_null
+          - name: name
+            data_type: string
+            description: "Product name."
+          - name: type
+            data_type: string
+            description: "Product category, e.g. jaffle or beverage."
+          - name: price
+            data_type: int64
+            description: "Product price, in cents."
+          - name: description
+            data_type: string
+            description: "Product description."
+
+      - name: raw_stores
+        description: "One row per physical store location."
+        columns:
+          - name: id
+            data_type: string
+            description: "Primary key for a store."
+            data_tests:
+              - unique
+              - not_null
+          - name: name
+            data_type: string
+            description: "Store name / location."
+          - name: opened_at
+            data_type: datetime
+            description: "Timestamp the store opened for business."
+          - name: tax_rate
+            data_type: float64
+            description: "Local sales tax rate applied to orders at this store."
+
+      - name: raw_supplies
+        description: "One row per supply item used to make a product; a supply can be used by multiple products (composite key of id + sku)."
+        columns:
+          - name: id
+            data_type: string
+            description: "Foreign key to the supply item (not unique on its own; unique in combination with sku)."
+            data_tests:
+              - not_null
+          - name: name
+            data_type: string
+            description: "Supply item name."
+          - name: cost
+            data_type: int64
+            description: "Cost of the supply item, in cents."
+          - name: perishable
+            data_type: boolean
+            description: "Whether the supply item is perishable."
+          - name: sku
+            data_type: string
+            description: "Foreign key to the product (sku) that uses this supply."
