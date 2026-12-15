@@ -1,230 +1,102 @@
-# University Workshop Starter
-This repository is a **starting point** for an end-to-end analytics engineering project in dbt as experienced in a dbt Labs University Workshop. This repo uses the legendary [Jaffle Shop](https://github.com/dbt-labs/jaffle-shop) project for its curated sample data, but with a much smaller scope: **only seeds** are included so you can get started easily. Your job in the workshop will be to design and build your own staging layer (guided) and then the intermediate and mart layer (independently) to ultimately answer specified analytics/business question(s).
+# Retail Analytics Models with dbt and BigQuery
 
-## What you’re building
-By the end of the workshop, you should have:
-- A specific, relevant analytics question (or small set) stated up front; perhaps opting for 1 primary, 2–4 supporting questions
-- A dbt project that runs end-to-end on **BigQuery**
-- At least one **`dim_*`** and/or **`fct_*`** model that clearly answers the stated question(s)
-- 2–4 tests (at minimum `not_null` and `unique` on primary keys, plus one business-logic test)
-- Descriptions for key models and columns so someone new can easily follow the work
-- A short write-up in the README, or elsewhere in the repo, with at least one insight stated and supported by data evidence and at least one realistic next step that follows from the insight(s)
+A small, tested dbt project that turns raw point-of-sale data into an orders fact table and a store performance mart on Google BigQuery.
 
----
+I built this in a dbt Labs University Workshop during my MSc Business Analytics at the University of Birmingham. The data is dbt's Jaffle Shop sample, not a real business.
 
-## Prerequisites
-- BigQuery project + dataset you can write to
-- dbt (Fusion + VS Code extension) installed and working
-- Git installed and a GitHub account
-- A working BigQuery connection configured in `profiles.yml`
+**8 models | 6 seeds | 33 tests | BigQuery**
 
-If needed, detailed setup instructions can be found [here](https://docs.google.com/document/d/1_9MhrFGBjv0MShmynGwTzi2aHLPFDkD7ZTcCxj-iyag/edit?usp=sharing)
+## The question
 
----
+How do order volume and order value vary at the store, and where is there room to grow revenue?
 
-## Quickstart
+## What I found
 
-### 1) Fork this repo
-Follow [these instructions](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo#forking-a-repository) to create your own fork/version of this repo.
+**The store is busiest early, but those orders are worth about half as much.**
 
-Optionally, [sync your forked repo](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo#configuring-git-to-sync-your-fork-with-the-upstream-repository) to the main upstream starter repo so you can pull any changes to it later.
+| Order time | Orders | Share of orders | Share of revenue | Average order | Items per order |
+|---|---:|---:|---:|---:|---:|
+| Before 9am | 283 | 41% | 27% | $6.79 | 1.07 |
+| 9am onwards | 403 | 59% | 73% | $13.16 | 1.72 |
 
-### 2) Clone that repo locally using VS Code
-Follow [these instructions](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo#cloning-your-forked-repository) to clone your forked repo for local development in VS Code.
-```
-git clone <YOUR_REPO_URL>
-cd <YOUR_REPO_NAME>
-```
+The early average was lower on every one of the 15 days that had orders in both periods.
 
-### 3) Confirm your dbt profile name matches `dbt_project.yml` (important)
-This project’s `dbt_project.yml` includes a `profile:` value (for example, `default`). **That value must match the profile name you have configured for BigQuery dev credentials in your `profiles.yml`.**
+The raw data suggests why: only 3.9% of orders before 9am include food, compared with 30.5% later in the day.
 
-- If your `dbt_project.yml` says `profile: default`, then your `profiles.yml` must have a top-level profile named `default:`. In this starter repo, the `dbt_project.yml` says `profile: university_workshop`, so make sure you have a top-level profile named `university_workshop` in your `profiles.yml` file.
+**Next step:** trial a breakfast drink and food bundle, and measure it against average order value before 9am. To track that in the mart, I would first add product type to the model.
 
-Typical locations:
-- In the hidden `.dbt` folder: `~/.dbt/profiles.yml`
-- If you are using a repo-local profile (optional): `./profiles.yml`, make sure it is gitignored, otherwise your credentials will be made public!
+<details>
+<summary>Query behind the table</summary>
 
-If the names do not match, dbt will fail with a “profile not found” style error.
-
-### 4) Seed the curated source data (raw layer)
-This starter uses dbt **seeds** as the “raw” tables for the project.
-
-Run: `dbt seed`
-
----
-
-## Project structure
-You have:
-- `seeds/`  
-  Curated CSVs that dbt loads into your warehouse (commonly into a `raw` schema or dataset).
-
-You do **not** have staging or marts models in this repo. You will create the staging layer in the guided portion of the workshop and the marts layer based on the question(s) you have chosen to answer.
-
-### Recommended build-out
-
-#### Staging (`models/staging/`)
-
-Create `stg_*` models that:
-
-- rename fields consistently (`customer` → `customer_id`, `type` → `product_type`, etc.)
-- cast types (BigQuery: `CAST(...)` / `SAFE_CAST(...)`)
-- standardize timestamps/dates
-
-Example BigQuery casts:
-
-```
-SAFE_CAST(price AS NUMERIC) AS price,
-TIMESTAMP(ordered_at) AS ordered_at
+```sql
+select
+    if(extract(hour from ordered_at) < 9, 'Before 9am', '9am onwards') as order_time,
+    count(*) as orders,
+    round(count(*) / sum(count(*)) over (), 2) as share_of_orders,
+    round(sum(order_total) / sum(sum(order_total)) over (), 2) as share_of_revenue,
+    round(avg(order_total), 2) as average_order,
+    round(avg(item_count), 2) as items_per_order
+from `<your_project>.<your_dataset>.fct_orders`
+group by 1
+order by 1 desc
 ```
 
-To guide you through the staging layer build, you can follow [these instructions](https://docs.google.com/document/d/1Gy0f35WMmFM0Sh8kWpfQ1nSeFnmhWrFatISbTA3B534/edit?usp=sharing).
+</details>
 
-#### Intermediate (`models/intermediate/`)
+## How the data flows
 
-Reusable joins / business logic:
-
-- `int_sales_enriched`: items + orders + products + stores (+ supplies)
-- `int_customer_orders`: customer order history + sequencing
-- `int_item_finance`: item-level revenue/cost/margin fields
-
-#### Marts (`models/marts/`)
-
-Final models that answer your question(s):
-
-- `dim_*` for entities (customer, product, store, date)
-- `fct_*` for measurable events (order, sale line, daily rollups)
-
----
-
-## BigQuery notes (common gotchas)
-- Make sure your BigQuery credential (typically the locally saved JSON file) has permission to:
-  - create tables/views
-  - create and write to datasets
-  It is easiest to just give the service account `Owner` permissions
-- Be explicit about your target dataset (schema) in `profiles.yml` so you can easily find your outputs.
-- If you switch GCP projects or datasets, rerun `dbt debug` to confirm everything is wired correctly.
-
-Useful commands:
-```
-dbt debug
-dbt parse
-dbt compile
-dbt ls
+```mermaid
+flowchart LR
+    rc[raw_customers] --> sc[stg_customers]
+    ro[raw_orders] --> so[stg_orders]
+    rs[raw_stores] --> ss[stg_stores]
+    ri[raw_items] --> si[stg_items]
+    rp[raw_products] --> sp[stg_products]
+    ru[raw_supplies] --> su[stg_supplies]
+    sc --> f[fct_orders]
+    so --> f
+    ss --> f
+    si --> f
+    f --> m[mart_store_performance]
 ```
 
----
+Staging names are shortened here. The full names start with `stg_jaffle_shop__`.
 
-## Suggested workflow (ADLC)
-1. **Plan**
-   - Write questions, entities, grain, and expected outputs
-   - You can place these in a top-level `plan.md` file in your project
-2. **Develop**
-   - Add staging, marts (and, optionally, intermediate) models with clear naming and layering
-3. **Test**
-   - Add tests early, document columns and models whilst you're in the YAML files
-4. **Deploy**
-   - Ensure everything builds end-to-end locally and push changes to `main`
-5. **Operate (optional for workshop)**
-   - Schedule your project to run via a job (optionally, schedule it) on dbt Platform
-6. **Observe**
-   - Check lineage and data quality signals via test results
-7. **Discover**
-   - Add any additional useful descriptions and documentation to the project, models, and columns.
-8. **Analyze**
-   - Query your marts (or build an output artifact) and write 1–2 insights plus next steps
+| Layer | Models | What it does |
+|---|---|---|
+| Staging | 6 | Renames columns, sets data types and converts cents to dollars |
+| `fct_orders` | 1 | One row per order, with customer, store, item count and a first-order flag |
+| `mart_store_performance` | 1 | One row per store, with orders, customers, revenue and average order value |
 
----
+Products and supplies are staged and tested, but no mart uses them yet.
 
-## Suggested analytics questions (if you're struggling to create your own)
+## Data quality
 
-Pick **1 primary question** and **2–4 supporting questions**. Then build:
+The 33 tests check that keys are unique and not null, and that each order total equals its subtotal plus tax.
 
-- `models/staging/` → clean + standardize seeded raw tables
-- `models/intermediate/` → reusable joins + business logic (`int_*`)
-- `models/marts/` → business-facing outputs (`dim_*`, `fct_*`) that answer the question(s)
+**The problem I learned most from:** `raw_supplies` has 65 rows but only 29 different supply IDs, so a uniqueness test on `id` fails. The data isn't wrong. The same supply is used in several products, so each row is really one supply *per product*. I fixed it with a surrogate key built from `id` and `sku`, the same pattern dbt's Jaffle Shop project uses, then tested that key for uniqueness.
 
-**Seeded raw tables:**
+## Run it yourself
 
-- `raw_customers(id, name)`
-- `raw_orders(id, customer, ordered_at, store_id, subtotal, tax_paid, order_total)`
-- `raw_items(id, order_id, sku)`
-- `raw_products(sku, name, type, price, description)`
-- `raw_stores(id, name, opened_at, tax_rate)`
-- `raw_supplies(id, name, cost, perishable, sku)`
+You need dbt, a BigQuery project and a `university_workshop` profile in your `profiles.yml`. This project was built with dbt Fusion 2.0.0-preview.196.
 
-### Join map
+```bash
+dbt deps
+dbt seed
+dbt build
+```
 
-- `raw_orders.customer` → `raw_customers.id`
-- `raw_orders.store_id` → `raw_stores.id`
-- `raw_items.order_id` → `raw_orders.id`
-- `raw_items.sku` → `raw_products.sku`
-- `raw_supplies.sku` → `raw_products.sku` (and to `raw_items.sku`)
+Run `dbt seed` first. The models read the seeded tables as sources, so dbt doesn't know it has to load them before testing.
 
-## Option A: Profitability — Which products and stores are most profitable?
+Last full build: 15 December 2026, with all 47 steps successful (6 seeds, 8 models and 33 tests).
 
-**Primary question:** Which products (and stores) drive the most profit?
+## Limitations
 
-**Supporting questions:**
+- **One store, 16 days.** There are 686 orders, all from Philadelphia in September 2016. The store mart is designed for several stores but currently returns one row.
+- **Sample data.** The finding shows the method and isn't evidence about a real shop.
+- **Small scale.** The models are views, so they're recalculated each time they're queried. Larger data would need tables or incremental models.
+- **No scheduling.** The project runs by hand.
 
-- Which **product types** have the highest **gross margin** and **margin %**?
-- Which **stores** drive the most **profit** vs the most **revenue** (not always the same)?
-- How much profit comes from **perishable** vs **non-perishable** products?
+## Credits
 
-**Suggested marts:**
-
-- `dim_product` (SKU-level attributes, including cost/perishable)
-- `dim_store`
-- `fct_sales_line` (one row per sold item) **or** `fct_product_profit_daily` (aggregated)
-
-**Implementation hint:** `raw_items` is line-level but doesn’t include quantity. A simple, consistent approach is to treat **each row in `raw_items` as 1 unit sold** and use `raw_products.price` as revenue per unit and `raw_supplies.cost` as cost per unit.
-
-## Option B: Product performance — What are customers buying, and how does mix vary by store over time?
-
-**Primary question:** What products sell best, and how does the product mix differ by store and over time?
-
-**Supporting questions:**
-
-- What are the **top SKUs** and **top product types** by **units sold** and **revenue**?
-- Do stores have distinct “bestsellers” (store-specific product mix)?
-- How does product mix change over time (`ordered_at`)?
-
-**Suggested marts:**
-
-- `dim_product`, `dim_store` (and optionally `dim_date`)
-- `fct_product_sales_daily` (grain: `order_date + sku (+ store_id)`)
-
-## Option C: Customers — Who are repeat customers and what do they buy?
-
-**Primary question:** Who are our repeat customers, and what patterns predict repeat purchasing?
-
-**Supporting questions:**
-
-- What % of customers are **one-time vs repeat** purchasers?
-- What is **time-to-second-order** for repeat customers?
-- Do repeat customers prefer certain **product types** (and do they have higher order totals)?
-
-**Suggested marts:**
-
-- `dim_customer`
-- `fct_orders` (order grain, enriched with customer + store)
-- `dim_customer_summary` (customer grain: order_count, repeat_flag, days_to_second_order, total_spend)
-
----
-
-## Workshop requirements checklist (use this to self-review)
-- [ ] Defined primary + supporting analytics questions
-- [ ] Built at least one `dim_*` and/or `fct_*` model
-- [ ] Added schema tests for keys (unique, not_null)
-- [ ] Added at least one “business logic” test (accepted values, or custom test)
-- [ ] Added descriptions to key models and columns
-- [ ] Ran `dbt build` successfully with a clean output
-- [ ] README (or a file elsewhere in the repo) includes: At least one insight stated and supported by data evidence (numbers, comparison, trend, segment, etc.) and at least one realistic next step that follows from the insight(s)
-
----
-
-## Workshop deliverables
-At the end of the workshop you will:
-- Have a link to your GitHub repo
-- Present what you have done covering the items in the `Workshop requirements checklist` above
-- Bonus: You may choose to also produce a dashboard (can be screenshots), SQL queries in BigQuery, or a Python notebook that tells the story.
+The starter project, seed data and `cents_to_dollars` macro come from the dbt Labs University Workshop, which is based on [Jaffle Shop](https://github.com/dbt-labs/jaffle-shop). I wrote the source definitions, staging models, marts and tests, with the staging layer following the workshop's guided section. MIT licensed, see [LICENSE](LICENSE).

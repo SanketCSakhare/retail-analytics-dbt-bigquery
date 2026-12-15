@@ -2,7 +2,7 @@ version: 2
 
 sources:
   - name: jaffle_shop
-    schema: university_workshop_raw
+    schema: "{{ target.schema }}_raw"
     description: "Raw data from the Jaffle Shop point-of-sale system, seeded into BigQuery for this workshop."
     tables:
       - name: raw_customers
